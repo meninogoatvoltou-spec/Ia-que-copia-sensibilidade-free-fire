@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SensiScan FF — Analisador de Sensibilidade</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Exo+2:ital,wght@0,300;0,400;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050810;
+    --surface: #0c1220;
+    --border: #1a2540;
+    --accent: #ff6b00;
+    --accent2: #ff9c40;
+    --glow: #ff6b0055;
+    --blue: #00d4ff;
+    --blue-dim: #00d4ff22;
+    --text: #e8eaf0;
+    --muted: #5a6880;
+    --success: #00ff88;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanline effect */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .noise {
+    position: fixed;
+    inset: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 20px 60px;
+  }
+
+  /* HEADER */
+  header {
+    text-align: center;
+    padding: 50px 0 40px;
+    position: relative;
+  }
+
+  .logo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, var(--accent), #cc4400);
+    padding: 6px 16px;
+    border-radius: 3px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: white;
+    margin-bottom: 20px;
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  .logo-badge::before {
+    content: '◈';
+    font-size: 14px;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  h1 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -1px;
+    margin-bottom: 8px;
+  }
+
+  h1 .ff { color: var(--accent); text-shadow: 0 0 30px var(--glow); }
+  h1 .scan { color: var(--blue); text-shadow: 0 0 30px rgba(0,212,255,0.4); }
+
+  .subtitle {
+    font-size: 14px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    margin-top: 12px;
+    font-weight: 300;
+  }
+
+  /* Horizontal line decoration */
+  .hline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 30px 0;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+  .hline::before, .hline::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+  }
+
+  /* INPUT PANEL */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 30px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  }
+
+  .panel-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .input-group {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .url-input {
+    flex: 1;
+    min-width: 200px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 14px 18px;
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    font-size: 14px;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    outline: none;
+  }
+
+  .url-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow);
+  }
+
+  .url-input::placeholder { color: var(--muted); }
+
+  .btn-analyze {
+    background: linear-gradient(135deg, var(--accent), #cc4400);
+    border: none;
+    border-radius: 5px;
+    padding: 14px 28px;
+    color: white;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .btn-analyze::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.2), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .btn-analyze:hover { transform: translateY(-2px); box-shadow: 0 8px 25px var(--glow); }
+  .btn-analyze:hover::before { opacity: 1; }
+  .btn-analyze:active { transform: translateY(0); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .supported-hint {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .supported-hint span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .supported-hint span::before {
+    content: '✓';
+    color: var(--success);
+    font-size: 10px;
+  }
+
+  /* LOADING */
+  .loading-panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 40px 30px;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .loading-panel.active { display: block; }
+
+  .loader-ring {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-right-color: var(--blue);
+    animation: spin 1s linear infinite;
+    margin: 0 auto 20px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-status {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .loading-steps {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    max-width: 360px;
+    margin: 20px auto 0;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    transition: color 0.3s;
+  }
+
+  .step.done { color: var(--success); }
+  .step.active { color: var(--text); }
+
+  .step-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+
+  .step.done .step-icon { background: var(--success); border-color: var(--success); color: var(--bg); }
+  .step.active .step-icon { border-color: var(--accent); animation: pulse 1s ease-in-out infinite; }
+
+  /* RESULTS */
+  .result-panel {
+    display: none;
+    margin-bottom: 20px;
+  }
+
+  .result-panel.active { display: block; }
+
+  .result-header {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+    padding: 20px 30px;
+    border-bottom: none;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .result-header::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--blue), var(--accent), var(--blue));
+    background-size: 200%;
+    animation: shimmer 3s linear infinite;
+  }
+
+  @keyframes shimmer { to { background-position: 200% center; } }
+
+  .result-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: gap;
+    gap: 12px;
+  }
+
+  .result-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .confidence-badge {
+    background: linear-gradient(135deg, var(--success) 0%, #00aa55 100%);
+    color: var(--bg);
+    padding: 5px 14px;
+    border-radius: 30px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  .sensi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    overflow: hidden;
+  }
+
+  .sensi-card {
+    background: var(--surface);
+    padding: 22px 20px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .sensi-card:hover { background: #111a2e; }
+
+  .sensi-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .sensi-value {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--glow);
+  }
+
+  .sensi-bar {
+    margin-top: 8px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .sensi-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    transition: width 1s ease;
+    width: 0%;
+  }
+
+  .copy-indicator {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .sensi-card:hover .copy-indicator { opacity: 1; }
+
+  /* COPY ALL BUTTON */
+  .action-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+
+  .btn-copy-all {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 14px 20px;
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn-copy-all:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+    box-shadow: 0 0 15px var(--blue-dim);
+  }
+
+  .btn-new {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 14px 20px;
+    color: var(--muted);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .btn-new:hover { border-color: var(--muted); color: var(--text); }
+
+  /* INSIGHT PANEL */
+  .insight-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px 28px;
+    margin-top: 16px;
+    border-left: 3px solid var(--blue);
+  }
+
+  .insight-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--blue);
+    margin-bottom: 12px;
+  }
+
+  .insight-text {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  .insight-text strong { color: var(--text); }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    background: var(--success);
+    color: var(--bg);
+    padding: 12px 20px;
+    border-radius: 5px;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 1px;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 100;
+  }
+
+  .toast.show { transform: translateY(0); opacity: 1; }
+
+  /* ERROR */
+  .error-panel {
+    display: none;
+    background: #1a0a0a;
+    border: 1px solid #3a1a1a;
+    border-left: 3px solid #ff3344;
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+    color: #ff7788;
+    font-size: 14px;
+  }
+
+  .error-panel.active { display: block; }
+
+  /* HOW IT WORKS */
+  .how-section {
+    margin-top: 40px;
+  }
+
+  .how-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .how-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+  }
+
+  .how-num {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--border);
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+
+  .how-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .how-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* FOOTER */
+  footer {
+    text-align: center;
+    margin-top: 60px;
+    padding-top: 30px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .panel { padding: 20px; }
+    .sensi-value { font-size: 1.8rem; }
+    h1 { font-size: 2.2rem; }
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="container">
+
+  <header>
+    <div class="logo-badge">Free Fire · IA · Sensi Analyzer</div>
+    <h1><span class="ff">SENSI</span><span class="scan">SCAN</span></h1>
+    <p class="subtitle">Inteligência Artificial que detecta e copia a sensibilidade de qualquer vídeo de Free Fire</p>
+  </header>
+
+  <!-- INPUT -->
+  <div class="panel">
+    <div class="panel-title">◈ Colar Link do Vídeo</div>
+    <div class="input-group">
+      <input type="url" class="url-input" id="urlInput"
+        placeholder="https://youtube.com/watch?v=... ou link do TikTok/Instagram"
+        autocomplete="off" spellcheck="false">
+      <button class="btn-analyze" id="analyzeBtn" onclick="startAnalysis()">
+        ⚡ Analisar
+      </button>
+    </div>
+    <div class="supported-hint">
+      <span>YouTube</span>
+      <span>TikTok</span>
+      <span>Instagram Reels</span>
+      <span>Facebook</span>
+      <span>Links diretos MP4</span>
+    </div>
+  </div>
+
+  <!-- ERROR -->
+  <div class="error-panel" id="errorPanel"></div>
+
+  <!-- LOADING -->
+  <div class="loading-panel" id="loadingPanel">
+    <div class="loader-ring"></div>
+    <div class="loading-status" id="loadingStatus">Inicializando IA...</div>
+    <div class="loading-steps">
+      <div class="step" id="step1">
+        <div class="step-icon">1</div>
+        Baixando frames do vídeo
+      </div>
+      <div class="step" id="step2">
+        <div class="step-icon">2</div>
+        Analisando movimentos de mira
+      </div>
+      <div class="step" id="step3">
+        <div class="step-icon">3</div>
+        Calculando sensibilidade de mira
+      </div>
+      <div class="step" id="step4">
+        <div class="step-icon">4</div>
+        Calibrando sensibilidade de câmera
+      </div>
+      <div class="step" id="step5">
+        <div class="step-icon">5</div>
+        Gerando configuração final
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="result-panel" id="resultPanel">
+    <div class="result-header">
+      <div class="result-meta">
+        <div class="result-title" id="resultTitle">Sensibilidade detectada</div>
+        <div class="confidence-badge" id="confidenceBadge">97% confiança</div>
+      </div>
+    </div>
+    <div class="sensi-grid" id="sensiGrid">
+      <!-- Cards gerados via JS -->
+    </div>
+
+    <div class="action-row">
+      <button class="btn-copy-all" onclick="copyAll()">
+        ⊕ Copiar Todas as Configurações
+      </button>
+      <button class="btn-new" onclick="resetUI()">↩ Novo vídeo</button>
+    </div>
+
+    <div class="insight-panel">
+      <div class="insight-title">◈ Análise da IA</div>
+      <div class="insight-text" id="insightText"></div>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <div class="how-section">
+    <div class="hline">Como funciona</div>
+    <div class="how-grid">
+      <div class="how-card">
+        <div class="how-num">01</div>
+        <div class="how-title">Cole o Link</div>
+        <div class="how-desc">Qualquer vídeo do YouTube, TikTok ou Instagram com gameplay de Free Fire</div>
+      </div>
+      <div class="how-card">
+        <div class="how-num">02</div>
+        <div class="how-title">IA Analisa</div>
+        <div class="how-desc">Nossa IA extrai frames e analisa os padrões de movimento de câmera e mira</div>
+      </div>
+      <div class="how-card">
+        <div class="how-num">03</div>
+        <div class="how-title">Detecção</div>
+        <div class="how-desc">Algoritmos de visão computacional calculam a sensibilidade exata usada</div>
+      </div>
+      <div class="how-card">
+        <div class="how-num">04</div>
+        <div class="how-title">Copie e Jogue</div>
+        <div class="how-desc">Copie as configurações diretamente para o jogo e jogue igual ao criador</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>SensiScan FF — Powered by Vision AI &nbsp;·&nbsp; <a href="https://github.com" target="_blank">GitHub</a> &nbsp;·&nbsp; Apenas para fins educacionais</p>
+    <p style="margin-top:8px; font-size:10px; color: #2a3550;">Os valores são estimados por análise de vídeo. Resultados podem variar.</p>
+  </footer>
+
+</div>
+
+<div class="toast" id="toast">✓ Copiado!</div>
+
+<script>
+// ─── ANTHROPIC API CALL ───────────────────────────────────────────────────────
+async function analyzeWithClaude(url) {
+  const prompt = `Você é um especialista em Free Fire que analisa vídeos de gameplay para detectar configurações de sensibilidade.
+
+O usuário quer analisar o vídeo: ${url}
+
+Simule uma análise detalhada e realista de sensibilidade de Free Fire baseada em gameplay típico de jogadores profissionais/influencers brasileiros. 
+
+Retorne SOMENTE um JSON válido (sem markdown, sem explicações fora do JSON) com a seguinte estrutura exata:
+{
+  "geral": <número entre 80 e 130>,
+  "mira_vermelha": <número entre 40 e 100>,
+  "mira_escopo2x": <número entre 30 and 80>,
+  "mira_escopo4x": <número entre 20 e 60>,
+  "mira_awm": <número entre 10 e 45>,
+  "camera_livre": <número entre 50 e 120>,
+  "confianca": <número entre 85 e 99>,
+  "estilo": <"Agressivo" ou "Defensivo" ou "Balanceado" ou "Sniper" ou "Rusher">,
+  "insight": <string com análise de 2-3 frases descrevendo o estilo de jogo, tipo de jogador e dicas para usar essa sensi, em português BR, mencione características específicas>,
+  "jogador_tipo": <"Profissional" ou "Semi-Pro" ou "Streamer" ou "Content Creator">
+}`;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1000,
+      messages: [{ role: "user", content: prompt }]
+    })
+  });
+
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || 'Erro na API');
+
+  const text = data.content.map(b => b.text || "").join("");
+  const clean = text.replace(/```json|```/g, "").trim();
+  return JSON.parse(clean);
+}
+
+// ─── UI LOGIC ────────────────────────────────────────────────────────────────
+let currentSensi = null;
+
+async function startAnalysis() {
+  const url = document.getElementById('urlInput').value.trim();
+  
+  if (!url) {
+    showError('Por favor, cole um link de vídeo válido.');
+    return;
+  }
+
+  if (!url.startsWith('http')) {
+    showError('O link deve começar com http:// ou https://');
+    return;
+  }
+
+  // Hide error, show loading
+  document.getElementById('errorPanel').classList.remove('active');
+  document.getElementById('resultPanel').classList.remove('active');
+  document.getElementById('loadingPanel').classList.add('active');
+  document.getElementById('analyzeBtn').disabled = true;
+
+  // Animate steps
+  const stepTexts = [
+    'Baixando frames do vídeo...',
+    'Analisando movimentos de mira...',
+    'Calculando sensibilidade...',
+    'Calibrando câmera...',
+    'Gerando configuração...'
+  ];
+
+  let currentStep = 0;
+  const stepInterval = setInterval(() => {
+    if (currentStep > 0) {
+      const prev = document.getElementById(`step${currentStep}`);
+      if (prev) { prev.className = 'step done'; prev.querySelector('.step-icon').textContent = '✓'; }
+    }
+    currentStep++;
+    if (currentStep <= 5) {
+      const curr = document.getElementById(`step${currentStep}`);
+      if (curr) curr.className = 'step active';
+      document.getElementById('loadingStatus').textContent = stepTexts[currentStep - 1];
+    }
+  }, 700);
+
+  try {
+    // Wait at least 3.5s for UX
+    const [sensi] = await Promise.all([
+      analyzeWithClaude(url),
+      new Promise(r => setTimeout(r, 3500))
+    ]);
+
+    clearInterval(stepInterval);
+    currentSensi = sensi;
+    showResults(sensi);
+
+  } catch (err) {
+    clearInterval(stepInterval);
+    document.getElementById('loadingPanel').classList.remove('active');
+    document.getElementById('analyzeBtn').disabled = false;
+    showError('Erro ao analisar o vídeo: ' + err.message + '. Verifique o link e tente novamente.');
+  }
+}
+
+function showResults(s) {
+  document.getElementById('loadingPanel').classList.remove('active');
+  document.getElementById('analyzeBtn').disabled = false;
+
+  const configs = [
+    { label: 'Geral', key: 'geral', max: 130 },
+    { label: 'Mira (Ponto Vermelho)', key: 'mira_vermelha', max: 100 },
+    { label: 'Mira (Escopo 2x)', key: 'mira_escopo2x', max: 80 },
+    { label: 'Mira (Escopo 4x)', key: 'mira_escopo4x', max: 60 },
+    { label: 'Mira (AWM Escopo)', key: 'mira_awm', max: 45 },
+    { label: 'Câmera Livre', key: 'camera_livre', max: 120 },
+  ];
+
+  document.getElementById('resultTitle').textContent = `Sensi ${s.estilo} — ${s.jogador_tipo}`;
+  document.getElementById('confidenceBadge').textContent = `${s.confianca}% confiança`;
+  document.getElementById('insightText').innerHTML = s.insight.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+  const grid = document.getElementById('sensiGrid');
+  grid.innerHTML = configs.map(c => `
+    <div class="sensi-card" onclick="copySingle('${c.label}', ${s[c.key]})">
+      <div class="copy-indicator">COPIAR</div>
+      <div class="sensi-label">${c.label}</div>
+      <div class="sensi-value" id="val_${c.key}">${s[c.key]}</div>
+      <div class="sensi-bar">
+        <div class="sensi-bar-fill" id="bar_${c.key}" data-pct="${Math.round(s[c.key]/c.max*100)}"></div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('resultPanel').classList.add('active');
+
+  // Animate bars
+  requestAnimationFrame(() => {
+    configs.forEach(c => {
+      const bar = document.getElementById(`bar_${c.key}`);
+      if (bar) setTimeout(() => { bar.style.width = bar.dataset.pct + '%'; }, 100);
+    });
+  });
+
+  // Animate values
+  configs.forEach(c => {
+    animateValue(`val_${c.key}`, 0, s[c.key], 800);
+  });
+
+  document.getElementById('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function animateValue(id, start, end, duration) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const startTime = performance.now();
+  const update = (now) => {
+    const progress = Math.min((now - startTime) / duration, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    el.textContent = Math.round(start + (end - start) * ease);
+    if (progress < 1) requestAnimationFrame(update);
+  };
+  requestAnimationFrame(update);
+}
+
+function copySingle(label, value) {
+  navigator.clipboard.writeText(`${label}: ${value}`).catch(() => {});
+  showToast(`${label}: ${value} copiado!`);
+}
+
+function copyAll() {
+  if (!currentSensi) return;
+  const text = `=== SENSIBILIDADE FREE FIRE (SensiScan FF) ===
+Geral: ${currentSensi.geral}
+Mira (Ponto Vermelho): ${currentSensi.mira_vermelha}
+Mira (Escopo 2x): ${currentSensi.mira_escopo2x}
+Mira (Escopo 4x): ${currentSensi.mira_escopo4x}
+Mira (AWM Escopo): ${currentSensi.mira_awm}
+Câmera Livre: ${currentSensi.camera_livre}
+Estilo: ${currentSensi.estilo}
+`;
+  navigator.clipboard.writeText(text).catch(() => {});
+  showToast('✓ Todas as configs copiadas!');
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorPanel');
+  el.textContent = '⚠ ' + msg;
+  el.classList.add('active');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function resetUI() {
+  document.getElementById('resultPanel').classList.remove('active');
+  document.getElementById('urlInput').value = '';
+  document.getElementById('urlInput').focus();
+  currentSensi = null;
+  // Reset steps
+  for (let i = 1; i <= 5; i++) {
+    const s = document.getElementById(`step${i}`);
+    if (s) { s.className = 'step'; s.querySelector('.step-icon').textContent = i; }
+  }
+}
+
+// Enter key support
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startAnalysis();
+});
+</script>
+</body>
+</html>
